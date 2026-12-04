@@ -5,6 +5,24 @@ One line per meaningful change, newest first. Format:
 list under its date line. Entries mirror the commit log; commits
 themselves follow the style in `AGENTS.md`.
 
+- 2026-12-05 — Local-model long writes stream progress into the transcript
+  (user report: a 1000+ line `write` left Moon blank for minutes). The
+  projector opens a provisional tool card on the FIRST `tool-args` stream
+  delta — the real `tool.call` only executes after its JSON arguments are
+  complete — showing the decoded target path (`Write C:\...\file.py`), a
+  localized `Creating file… 12.4k chars · 305 lines · 3m 12s` line and a
+  bounded live tail of the file body, repainted at most once a second. The
+  real call adopts the same row (no duplicate card, execution clock
+  restarts, generation preview retired); `tool.result` settles normally.
+  Abandoned attempts, turn ends, question-presented calls and replays drop
+  the provisional row. New gate scripts/verify-tool-stream-card.ts (28
+  checks, incl. the real DSH frame translator); the two projection-golden
+  fixtures that stream tool-call deltas gained a documented live-difference
+  rule (live-only row; replay renders settled calls).
+- 2026-12-05 — Test: verify-tool-live-output's Chat backdrop opts out of
+  Moon's one-line tool cards (`oneLineToolCards: false`), so its settled-card
+  assertion can inspect the result body again — 68/68 (was 64 passed + 4
+  pre-existing failures on the untouched tree too).
 - 2026-12-05 — Fix: launchers dropped every env pin before dsh started.
   `dstm.cmd` ran `setlocal` and then `@dsh` (batch-to-batch transfer); the
   npm `dsh.cmd` shim's own `endlocal` popped the launcher's frame and

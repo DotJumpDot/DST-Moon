@@ -1765,6 +1765,7 @@ export function MessageList({
               toolSourceFolded={row.folded === true}
               toolLiveOutput={tool?.liveOutput}
               toolLiveOutputDropped={tool?.liveOutputDropped}
+              toolStreamProgress={tool?.streamProgress}
               fullscreen={fullscreen}
               turnUsage={row.turnUsage}
               subagent={subagent}
@@ -1874,6 +1875,8 @@ type MemoRowProps = {
    *  new value, so only that card's memo misses) and its dropped count. */
   toolLiveOutput: string | undefined
   toolLiveOutputDropped: number | undefined
+  /** DST Moon: live argument-generation progress of a provisional card. */
+  toolStreamProgress: string | undefined
   /** Fullscreen layout (running cards show more live output lines). */
   fullscreen: boolean
   /** Turn-summary payload (kind === 'turn-summary'); set-once immutable
@@ -1968,6 +1971,7 @@ function TranscriptRow({
   toolSourceFolded,
   toolLiveOutput,
   toolLiveOutputDropped,
+  toolStreamProgress,
   fullscreen,
   turnUsage,
   subagent,
@@ -2209,6 +2213,7 @@ function TranscriptRow({
         durationMs: toolDurationMs,
         ...(toolLiveOutput === undefined ? {} : { liveOutput: toolLiveOutput }),
         ...(toolLiveOutputDropped === undefined ? {} : { liveOutputDropped: toolLiveOutputDropped }),
+        ...(toolStreamProgress === undefined ? {} : { streamProgress: toolStreamProgress }),
       }
       return (
         <Box flexDirection="column" ref={ref}>

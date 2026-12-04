@@ -104,6 +104,28 @@ deliberately NOT matched — a slow-but-up server must not read as down.
 Matcher: `src/channel/projection.ts` `localServerFailureHint`, gated on
 provider `llama-local`.
 
+## Streaming tool-call progress (long writes)
+
+A slow local model can spend many minutes emitting one `write` call, and
+the call itself only starts once its JSON arguments are complete — so the
+transcript used to be blank for the entire generation (measured on a real
+session: an 11.5-minute step, 50,949 bytes of arguments). Moon now shows a
+provisional card from the FIRST `tool-args` stream delta:
+
+- `Write C:\...\file.py` — the decoded target path from the partial JSON;
+- `Creating file… 12.4k chars · 305 lines · 3m 12s` — the decoded body's
+  size/line count and the generation clock, repainted at most once a
+  second (the model keeps streaming between repaints);
+- the newest lines of the file body (5 collapsed, 8 fullscreen, the whole
+  retained tail when expanded).
+
+The real `tool.call` reuses the same row (execution clock restarts, the
+generation preview retires), and `tool.result` settles it normally. The
+card is display-only: the file is not written until the call executes.
+Aborted turns/attempts, question/subagent/todo calls and replays never
+leave a phantom card. Gate:
+`node --import tsx/esm scripts/verify-tool-stream-card.ts` (28 checks).
+
 ## State isolation (post-2026-10-31)
 
 DST-Comet moved to `~/.dsh-tui-comet` (pinned by its launchers via
@@ -139,6 +161,9 @@ fix belongs in an argument-repair layer — note the model + quirk here.
 - `node --import tsx/esm scripts/verify-local-telemetry.tsx` — 18 checks:
   formatTtft ladder, hint matcher gates, InfoPanel row rendering
   (settled / warm-up / empty states).
+- `node --import tsx/esm scripts/verify-tool-stream-card.ts` — 28 checks:
+  the streaming tool-card ledger (creation, throttle, escapes, parallel
+  calls, adoption/result, cleanup paths, rendered card, DSH frame path).
 - `node --import tsx/esm scripts/verify-moon-transcript.tsx` — transcript
   regression (33 checks) still green after the projection changes.
 - `python scripts/analyze_session.py` — the live-data audit above.

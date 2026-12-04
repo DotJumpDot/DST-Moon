@@ -227,6 +227,14 @@ export interface ToolRow {
   liveOutput?: string
   /** Whole lines dropped from the head of `liveOutput` to keep it bounded. */
   liveOutputDropped?: number
+  /**
+   * DST Moon: live argument-generation progress of a provisional card
+   * (target path + characters/lines/elapsed), repainted at most once a
+   * second while the model streams the call's JSON arguments. Replaces the
+   * ordinary running line; removed when the real call starts or settles.
+   * Nothing is written to disk until the call itself executes.
+   */
+  streamProgress?: string
 }
 
 /** Pending-call render intent (structural subset of dsh-tools ToolCallView). */

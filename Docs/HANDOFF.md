@@ -59,6 +59,42 @@ the model row with no duplicate-tool or never-started errors; a launcher
 boot with the Qwen4 server up records `allowedModels: Qwen4-35B-A3B-256k`
 and writes the session under `~/.dst-moon/sessions`.
 
+## Streaming tool-call progress (2026-12-05, Moon only)
+
+A local model can take many minutes to emit one `write` call; the call
+executes only after its JSON arguments are complete, so the transcript
+used to be empty for the whole generation (measured: an 11.5-minute step
+that produced a 50,949-byte `write`). The projector now opens a
+provisional tool card on the FIRST `tool-args` stream delta:
+
+- header: the decoded target path (`Write C:\...\file.py`);
+- body: `Creating file… 12.4k chars · 305 lines · 3m 12s` (localized,
+  plural line count) plus a bounded live tail of the decoded file body —
+  at most 5 lines collapsed, 8 fullscreen, all when expanded;
+- repaint: at most once a second (`TOOL_STREAM_PUBLISH_MS`); the partial
+  JSON is decoded with a tolerant prefix reader (`\"`, `\n`, `\uXXXX`,
+  escapes split across deltas), and nothing is written to disk until the
+  real call executes.
+
+The real `tool.call` adopts the SAME row (no duplicate card, no doubled
+active-tool count, execution clock restarted, generation preview retired);
+`tool.result` settles it like any other card. Cleanup: abandoned attempts
+and turn ends drop the row, question/subagent/todo calls drop it when the
+other surface takes over, replay never creates it, and a reattach delta
+for a call whose real card already exists is ignored.
+
+Moon-only by construction: the change lives in this repo's
+`vendor/dsh-tui` copy. DST-Comet and DST-Star have their own fork trees
+and were not rebuilt — do not port this by copying profile files; port the
+source if the siblings ever want it.
+
+Gate: `node --import tsx/esm scripts/verify-tool-stream-card.ts` (28
+checks, including the real DSH `AssistantStreamFrame` translator and a
+rendered-card probe). The projection goldens gained a scoped,
+documented live-difference rule for the two fixtures that stream
+tool-call deltas without executing them (live opens the provisional row;
+replay renders only settled calls).
+
 ## Where we are (2026-10-31, pass 2)
 
 - Local-AI pass 2 landed: TTFT/prefill telemetry (Info panel), server-down

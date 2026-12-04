@@ -1050,7 +1050,13 @@ export function AssistantToolUseMessage({
       body = result.trimEnd().split('\n').map(plain)
     }
     if (isRunning && body.length === 0) {
-      body = [dim(t('tool-running-elapsed', { duration: formatDuration(Math.max(0, Date.now() - (tool.startedAt ?? Date.now()))) }))]
+      // DST Moon: a provisional card for a call whose arguments are still
+      // streaming carries its own progress line (path/characters/lines/
+      // elapsed) — it replaces the plain running clock, keeping the card at
+      // one body row.
+      body = [tool.streamProgress !== undefined
+        ? plain(tool.streamProgress)
+        : dim(t('tool-running-elapsed', { duration: formatDuration(Math.max(0, Date.now() - (tool.startedAt ?? Date.now()))) }))]
     }
   }
   // One-line cards drop the preview body and its fold hint; the header row

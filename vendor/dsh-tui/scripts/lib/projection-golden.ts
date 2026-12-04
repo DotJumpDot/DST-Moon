@@ -92,6 +92,11 @@ const LIVE_DIFFERENCE_REASONS: readonly { readonly pattern: RegExp; readonly fix
     fixtures: ['compaction-legacy'],
     reason: 'prepareReplayEvents drops legacy assistant/chunk deltas already settled by a later assistant/message; live renders them first (rows keep the chunk seq, TPS is sampled from them, and the extra Date.now reads shift later stub-clock stamps)',
   },
+  {
+    pattern: /^(rows|activeToolCount|spinnerMode|nextRowId)(\[|\.|$)/u,
+    fixtures: ['tools-jobs', 'v3-turns'],
+    reason: 'DST Moon: a live tool-call argument stream opens a provisional card before tool/call executes (the local-model write progress row); replay renders only settled calls',
+  },
 ]
 
 const readJsonl = (path: string): unknown[] => {

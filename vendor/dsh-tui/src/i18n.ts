@@ -1188,6 +1188,14 @@ const dict = {
   'tool-exit-code': { zh: '退出码 {{code}}', en: 'Exit code {{code}}' },
   'tool-killed-signal': { zh: '被信号 {{name}} 终止', en: 'Killed by signal {{name}}' },
   'tool-running-elapsed': { zh: '运行中…（{{duration}}）', en: 'Running… ({{duration}})' },
+  // DST Moon: a tool call whose arguments are still streaming gets a
+  // provisional card (target path + this progress line + a content tail), so
+  // a local model's long write never looks like a dead UI.
+  'tool-stream-args': { zh: '正在生成参数… {{size}} 字符 · {{duration}}', en: 'Generating arguments… {{size}} chars · {{duration}}' },
+  'tool-stream-content': {
+    zh: '正在创建文件… {{size}} 字符 · {{count}} 行 · {{duration}}',
+    en: { one: 'Creating file… {{size}} chars · {{count}} line · {{duration}}', other: 'Creating file… {{size}} chars · {{count}} lines · {{duration}}' },
+  },
   'diff-patch-added': { zh: '新文件', en: 'new file' },
   'diff-patch-deleted': { zh: '已删除', en: 'deleted' },
   'tool-live-omitted': { zh: '… 已省略 {{count}} 行', en: { one: '… {{count}} line omitted', other: '… {{count}} lines omitted' } },

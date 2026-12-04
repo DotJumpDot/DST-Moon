@@ -19,6 +19,7 @@ import { markChannelReadDirty } from '../adapter/channel/read-view.js'
 import type { AgentEvent, AgentEventMeta, AgentEventOf, ContentBlockView, GoalSnapshot, ImageRef, UsageDelta } from '../agent/events.js'
 import { t } from '../i18n.js'
 import { logForDebugging } from '../utils/debug.js'
+import { formatDuration } from '../terminal-utils/format.js'
 import { laneOf } from './activity.js'
 import { buildQuestionRecord, parseQuestionRecordAnswers, parseQuestionRecordQuestions } from './question-record.js'
 import { cleanCommandReport, cleanRenderText, NOTICE_CELLS } from './sanitize.js'
@@ -120,6 +121,129 @@ export function localServerFailureHint(message: string, provider: string | undef
   return 'llama.cpp unreachable at 127.0.0.1:8080 — start a start-*.bat (Ai_Model), then re-send'
 }
 
+/**
+ * DST Moon: live progress for a tool call whose JSON arguments are still
+ * streaming. A local model can spend many minutes emitting one `write`
+ * call; the transcript used to stay silent until `tool.call` (the call only
+ * starts once its arguments are complete). The projector opens a
+ * provisional tool card on the first `tool-args` delta, shows the decoded
+ * target path, a character/line counter and a live tail of the file content
+ * refreshed at most once a second, and hands the row over to the real card
+ * when the call starts. Moon-only: the siblings build their own fork copies.
+ */
+interface ToolArgStream {
+  readonly row: ChatRow
+  readonly callId: string
+  readonly startedAt: number
+  /** Turn/step the streaming call belongs to (attempt-discard cleanup). */
+  readonly turn: number
+  readonly step: number
+  name: string
+  /** Partial JSON retained for the path/content reads (bounded). */
+  raw: string
+  /** Raw argument characters received, including those past `raw`'s bound. */
+  rawChars: number
+  /** Decoded content characters already handed to `tail`. */
+  decodedChars: number
+  /** Bounded live tail of the decoded file body so far. */
+  tail: LiveOutputTail
+  lastPublishAt: number
+}
+
+/** A streaming call card repaints at most once a second (the user asked for
+ *  stepwise progress, not per-character repaints). */
+const TOOL_STREAM_PUBLISH_MS = 1000
+/** Partial JSON retained for path/content decoding; the counters keep
+ *  counting past it (the settled `tool.call` carries the complete args). */
+const TOOL_STREAM_RAW_MAX = 256 * 1024
+/** Argument keys naming the target file, in read order. */
+const TOOL_STREAM_PATH_KEYS = ['file_path', 'path', 'filePath'] as const
+/** Argument keys holding the long body being generated. */
+const TOOL_STREAM_CONTENT_KEYS = ['content', 'new_string', 'patch'] as const
+
+/** JSON's four whitespace characters. */
+function isJsonSpace(ch: string | undefined): boolean {
+  return ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r'
+}
+
+/**
+ * Decode one JSON string body starting after its opening quote. Never
+ * throws: a half-written escape at the end is dropped (the next delta
+ * completes it) and an invalid escape ends the read — the finished
+ * `tool.call` arguments stay the source of truth.
+ */
+function decodeJsonStringPrefix(raw: string, start: number): string {
+  let out = ''
+  for (let index = start; index < raw.length; index += 1) {
+    const ch = raw[index]!
+    if (ch === '"') break
+    if (ch !== '\\') {
+      out += ch
+      continue
+    }
+    const escape = raw[index + 1]
+    if (escape === undefined) break
+    switch (escape) {
+      case '"': out += '"'; index += 1; break
+      case '\\': out += '\\'; index += 1; break
+      case '/': out += '/'; index += 1; break
+      case 'b': out += '\b'; index += 1; break
+      case 'f': out += '\f'; index += 1; break
+      case 'n': out += '\n'; index += 1; break
+      case 'r': out += '\r'; index += 1; break
+      case 't': out += '\t'; index += 1; break
+      case 'u': {
+        const hex = raw.slice(index + 2, index + 6)
+        if (hex.length < 4 || !/^[0-9a-fA-F]{4}$/u.test(hex)) return out
+        out += String.fromCharCode(Number.parseInt(hex, 16))
+        index += 5
+        break
+      }
+      default:
+        return out
+    }
+  }
+  return out
+}
+
+/** The decoded prefix of the first present JSON string field, or undefined
+ *  when none of `keys` has appeared yet ('' = the field is empty so far). */
+function partialJsonStringField(raw: string, keys: readonly string[]): string | undefined {
+  for (const key of keys) {
+    const marker = `"${key}"`
+    const at = raw.indexOf(marker)
+    if (at === -1) continue
+    let index = at + marker.length
+    while (isJsonSpace(raw[index])) index += 1
+    if (raw[index] !== ':') continue
+    index += 1
+    while (isJsonSpace(raw[index])) index += 1
+    if (raw[index] !== '"') continue
+    return decodeJsonStringPrefix(raw, index + 1)
+  }
+  return undefined
+}
+
+/** Lines in a partial file body (a trailing break closes the last line). */
+function partialLineCount(text: string): number {
+  if (text === '') return 0
+  let breaks = 0
+  for (let at = text.indexOf('\n'); at !== -1; at = text.indexOf('\n', at + 1)) breaks += 1
+  return text.endsWith('\n') ? breaks : breaks + 1
+}
+
+/** Compact character counter matching the tool card's fold hints. */
+function compactCharCount(count: number): string {
+  if (count < 10_000) return String(count)
+  if (count < 10_000_000) return `${(count / 1000).toFixed(1)}k`
+  return `${(count / 1_000_000).toFixed(1)}M`
+}
+
+/** Title-case a raw tool id the way the synthesised header wants it. */
+function toolTitleName(name: string): string {
+  return name === '' ? '' : name[0]!.toUpperCase() + name.slice(1)
+}
+
 /** Create the shared projector over one channel state. */
 export function createChannelProjection(state: ProjectionState, deps: ChannelProjectionDeps) {
   /** The in-progress assistant text row; `undefined` when no step is streaming. */
@@ -200,6 +324,9 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
   let lastNotedTurnModel: string | undefined
   /** Tool cards by callId, so the result can settle the running card. */
   const toolCards = new Map<string, ChatRow>()
+  /** DST Moon: provisional cards for tool calls whose arguments are still
+   *  streaming (`tool-args` deltas), by callId (see ToolArgStream). */
+  const argStreams = new Map<string, ToolArgStream>()
   /** The live-output tail of each running card that printed (`tool.output`),
    *  by callId: at most one per running card, dropped with its result. */
   const liveTails = new Map<string, LiveOutputTail>()
@@ -289,6 +416,9 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
       tpsStep.firstTokenTime = undefined
       tpsStep.outputEstimate = 0
     }
+    // DST Moon: a provisional streaming-call card belongs to the abandoned
+    // attempt — it never becomes a real call, so it leaves with the attempt.
+    dropArgStreams(stream => stream.turn === turn && stream.step === step)
     updateSpinnerMode()
   }
 
@@ -554,6 +684,12 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
       if (row.reasoningTokens !== delta.estimated) {
         row.reasoningTokens = delta.estimated
         touchRow(row)
+      }
+    } else if (delta.kind === 'tool-args') {
+      // DST Moon: show the call while its arguments are still streaming —
+      // a local model can spend many minutes here with no other feedback.
+      if (delta.partialJson !== '' || delta.name !== undefined) {
+        applyToolArgDelta(delta.callId, delta.name, delta.partialJson, turn, step)
       }
     }
     const tps = tpsStep
@@ -933,8 +1069,157 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
     }
   }
 
+  /**
+   * Repaint one streaming card: target title, character/line counters and
+   * the decoded content tail. Runs at most once per TOOL_STREAM_PUBLISH_MS.
+   */
+  const publishArgStream = (stream: ToolArgStream): void => {
+    const card = stream.row
+    stream.lastPublishAt = Date.now()
+    if (card.tool === undefined || card.folded === true) return
+    const path = partialJsonStringField(stream.raw, TOOL_STREAM_PATH_KEYS)
+    const content = partialJsonStringField(stream.raw, TOOL_STREAM_CONTENT_KEYS)
+    if (content !== undefined && content.length > stream.decodedChars) {
+      stream.tail = appendLiveOutput(stream.tail, content.slice(stream.decodedChars))
+      stream.decodedChars = content.length
+      card.tool.liveOutput = stream.tail.text
+      if (stream.tail.dropped > 0) card.tool.liveOutputDropped = stream.tail.dropped
+    }
+    const elapsed = formatDuration(Date.now() - stream.startedAt)
+    const progress = content === undefined
+      ? t('tool-stream-args', { size: compactCharCount(stream.rawChars), duration: elapsed })
+      : t('tool-stream-content', { size: compactCharCount(content.length), count: partialLineCount(content), duration: elapsed })
+    const title = `${toolTitleName(stream.name)}${path === undefined || path === '' ? '' : ` ${path}`}`
+    card.tool.callView = { card: 'generic', title }
+    card.tool.streamProgress = progress
+    touchRow(card)
+  }
+
+  /**
+   * DST Moon: fold one streamed `tool-args` delta into its provisional card.
+   * The card opens on the first delta, so a long local-model write shows its
+   * target path and a growing body instead of leaving the transcript empty
+   * until the call executes.
+   */
+  const applyToolArgDelta = (
+    callId: string,
+    name: string | undefined,
+    partialJson: string,
+    turn: number,
+    step: number,
+  ): void => {
+    if (replaying) return
+    const now = Date.now()
+    let stream = argStreams.get(callId)
+    if (stream === undefined) {
+      // A reattach can deliver the tail of a call whose real card already
+      // exists (its `tool.call` was replayed from the durable log): never
+      // open a second card for the same call.
+      if (state.rows.some(row => row.tool?.callId === callId)) return
+      const fallbackName = name === undefined || name === '' ? 'tool' : name
+      const row: ChatRow = {
+        id: deps.rowIds.value,
+        kind: 'tool',
+        text: '',
+        fresh: true,
+        tool: {
+          callId,
+          name: fallbackName,
+          argsText: '',
+          status: 'running',
+          startedAt: now,
+        },
+      }
+      deps.rowIds.value += 1
+      stream = {
+        row,
+        callId,
+        startedAt: now,
+        turn,
+        step,
+        name: fallbackName,
+        raw: '',
+        rawChars: 0,
+        decodedChars: 0,
+        tail: { text: '', breaks: 0, dropped: 0 },
+        lastPublishAt: 0,
+      }
+      argStreams.set(callId, stream)
+      toolCards.set(callId, row)
+      settleLiveReasoning('tool call')
+      appendRow(row)
+      state.activeToolCount += 1
+    }
+    if (name !== undefined && name !== '' && name !== stream.name) stream.name = name
+    if (partialJson !== '') {
+      stream.rawChars += partialJson.length
+      if (stream.raw.length < TOOL_STREAM_RAW_MAX) {
+        stream.raw += partialJson.slice(0, TOOL_STREAM_RAW_MAX - stream.raw.length)
+      }
+    }
+    if (now - stream.lastPublishAt >= TOOL_STREAM_PUBLISH_MS) publishArgStream(stream)
+    updateSpinnerMode()
+  }
+
+  /** Drop one provisional card (its call renders elsewhere or was abandoned). */
+  const dropArgStream = (stream: ToolArgStream): void => {
+    argStreams.delete(stream.callId)
+    if (toolCards.get(stream.callId) === stream.row) toolCards.delete(stream.callId)
+    removeRow(stream.row)
+    state.activeToolCount = Math.max(0, state.activeToolCount - 1)
+    updateSpinnerMode()
+  }
+
+  /** Drop provisional cards matching `predicate` (attempt abandonment, turn
+   *  end, `/clear`). */
+  const dropArgStreams = (predicate?: (stream: ToolArgStream) => boolean): void => {
+    for (const stream of [...argStreams.values()]) {
+      if (predicate !== undefined && !predicate(stream)) continue
+      dropArgStream(stream)
+    }
+  }
+
+  /** Hand a provisional card over to the real `tool.call`: same row, real
+   *  arguments and presentation, the generation preview retired. */
+  const adoptArgStream = (stream: ToolArgStream, event: AgentEventOf<'tool.call'>): void => {
+    argStreams.delete(stream.callId)
+    settleLiveReasoning('tool call')
+    const card = stream.row
+    if (card.tool !== undefined && card.folded !== true) {
+      // The tool row is rebuilt rather than mutated: its identity fields are
+      // readonly by contract (only status/result fields mutate in place).
+      card.tool = {
+        callId: stream.callId,
+        name: event.name,
+        argsText: preview(event.argsJson, ARGS_PREVIEW_LIMIT),
+        argsFull: event.argsJson,
+        status: 'running',
+        callView: event.presentation as ToolCallView | undefined,
+        // The call's own clock starts when it executes; the generation
+        // preview is not execution output.
+        startedAt: Date.now(),
+      }
+    }
+    card.seq = event.seq
+    state.contextSegments.assistant += estimateTokens(`${event.name}${event.argsJson}`)
+    touchRow(card)
+    updateSpinnerMode()
+  }
+
   const applyToolCall = (event: AgentEventOf<'tool.call'>): void => {
     const presentation = event.presentation
+    // DST Moon: a provisional card opened while the arguments were streaming
+    // is the same call — adopt its row (or drop it when another surface owns
+    // the call) instead of appending a second card.
+    const streamingCard = argStreams.get(event.callId)
+    if (streamingCard !== undefined) {
+      if (presentation?.card === 'question' || presentation?.card === 'subagent' || presentation?.card === 'todo') {
+        dropArgStream(streamingCard)
+      } else {
+        adoptArgStream(streamingCard, event)
+        return
+      }
+    }
     // A question-presented call renders as the interactive questionnaire
     // panel, not as a tool card: the model is parked waiting for the human,
     // so no running card, no active-tool spinner, no args noise in the
@@ -994,6 +1279,17 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
   const applyToolResult = (event: AgentEventOf<'tool.result'>): void => {
     const callId = event.callId
     const card = toolCards.get(callId)
+    // DST Moon: a result with no observed `tool.call` settles the provisional
+    // streaming card instead of leaving it spinning forever.
+    const streamingCard = argStreams.get(callId)
+    if (streamingCard !== undefined) {
+      argStreams.delete(callId)
+      if (card === streamingCard.row && card.tool !== undefined) {
+        delete card.tool.streamProgress
+        delete card.tool.liveOutput
+        delete card.tool.liveOutputDropped
+      }
+    }
     const askArguments = askCalls.get(callId)
     // A call with no card is usually a question-presented one (above). Its
     // interaction lives in the panel, but its outcome still belongs in the
@@ -1108,6 +1404,9 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
     deps.inputConvergence.cancelInFlight = false
     state.cancelPending = false
     settleStreaming()
+    // DST Moon: a provisional card for a call that never executed cannot
+    // outlive its turn (an interrupted generation leaves no `tool.call`).
+    dropArgStreams()
     state.working = false
     state.activeToolCount = 0
     if (tpsTurn !== undefined && tpsTurn === event.turn) {
@@ -1720,6 +2019,7 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
     sealedReasoning.length = 0
     lastReasoningRow = undefined
     toolCards.clear()
+    argStreams.clear()
     liveTails.clear()
     askCalls.clear()
     todoCalls.clear()
