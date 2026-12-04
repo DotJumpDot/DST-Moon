@@ -5,6 +5,18 @@ One line per meaningful change, newest first. Format:
 list under its date line. Entries mirror the commit log; commits
 themselves follow the style in `AGENTS.md`.
 
+- 2026-12-05 — Fix: launchers dropped every env pin before dsh started.
+  `dstm.cmd` ran `setlocal` and then `@dsh` (batch-to-batch transfer); the
+  npm `dsh.cmd` shim's own `endlocal` popped the launcher's frame and
+  restored the environment from before the launcher's `set` lines — so
+  `DSH_LLAMA_MODELS` / `DSH_LLAMA_CTX` (model label + per-alias window),
+  `DSH_TUI_STATE_DIR` and `DSH_TUI_SESSION_ROOT` never reached dsh.
+  Symptoms: Moon showed the `Qwen36-35B-ablit` fallback alias with a 131k
+  window while the live server was `Qwen4-35B-A3B-256k` at 262k, and
+  sessions landed in `~/.dsh/sessions` instead of `~/.dst-moon/sessions`.
+  One-word fix: `call dsh --profile dst-moon` (installed shim synced; the
+  bash `dstm` already used `exec`). DST-Comet's `dstc.cmd` and DST-Star's
+  `dsts.cmd` carry the same pattern and need the same `call`.
 - 2026-12-05 — Fix: Moon boots on dsh 0.2.2-rc.1 again (three stacked
   faults). The launcher died before the TUI with `send_message is already
   registered`, `workflow-worker-thread is incompatible`, and

@@ -50,5 +50,11 @@ shift
 goto :parse
 
 :run
-@dsh --profile dst-moon %ARGS%
+rem `call` is load-bearing: without it, control transfers to the npm dsh.cmd
+rem shim, whose own `endlocal` pops THIS batch's setlocal frame and restores
+rem the pre-launcher environment — silently dropping DSH_LLAMA_MODELS,
+rem DSH_LLAMA_CTX, DSH_TUI_STATE_DIR and DSH_TUI_SESSION_ROOT before dsh
+rem starts (found 2026-12-05: the model row stayed on the fallback alias and
+rem sessions landed in ~/.dsh/sessions despite the launcher pins).
+call dsh --profile dst-moon %ARGS%
 endlocal

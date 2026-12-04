@@ -42,11 +42,22 @@ are easy to lose, so keep this list:
    `patch: entry … not found` lines for rows that moved on 0.2.2-rc.1;
    harmless).
 
+5. **Launchers must `call dsh`, not `@dsh`.** `dstm.cmd` runs `setlocal`
+   and then invokes the npm `dsh.cmd` shim. Without `call`, control
+   transfers to that batch; its own `endlocal` pops the launcher's
+   setlocal frame and restores the pre-launcher environment — silently
+   dropping `DSH_LLAMA_MODELS`, `DSH_LLAMA_CTX`, `DSH_TUI_STATE_DIR` and
+   `DSH_TUI_SESSION_ROOT`. The model row then shows the `Qwen36` fallback
+   with a 131k window, and sessions land in `~/.dsh/sessions`. Fixed with
+   `call dsh --profile dst-moon %ARGS%` (2026-12-05). The bash `dstm`
+   already used `exec dsh`, which is correct. DST-Comet's `dstc.cmd` and
+   DST-Star's `dsts.cmd` still use `@dsh` and need the same one-word fix.
+
 Verified state: `dsh --profile dst-moon --dump-config` → exit 0, empty
 stderr; PTY boot renders dsh-tui v0.20.0 + DSH 0.2.2-rc.1 + `liangshen` at
-the model row with no duplicate-tool or never-started errors. The launchers
-and desktop shortcut are unchanged (the failure was inside dsh, not the
-batch).
+the model row with no duplicate-tool or never-started errors; a launcher
+boot with the Qwen4 server up records `allowedModels: Qwen4-35B-A3B-256k`
+and writes the session under `~/.dst-moon/sessions`.
 
 ## Where we are (2026-10-31, pass 2)
 
