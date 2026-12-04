@@ -280,6 +280,10 @@ async function chatScenario(cols: number, fullscreen: boolean): Promise<void> {
     pending: [], commandList: LOCAL_COMMANDS, notifications: [], mode: { plan: false, sandbox: undefined },
     activityFrames: 'moon8', agentPreset: undefined, subagents: [], lastUserText: 'run the tests',
     scrollGutter: 'timeline',
+    // This scenario inspects a settled card's BODY; DST Moon's one-line
+    // default (dsh-tui.oneLineToolCards) would collapse a terminal result to
+    // its header by design, so the backdrop opts out explicitly.
+    oneLineToolCards: false,
     subscribe(cb: () => void) { listeners.add(cb); return () => listeners.delete(cb) },
     submit: () => undefined, cancel: () => undefined, clear: () => undefined, notify: () => () => undefined,
     listModels: () => Promise.resolve([]), listSessions: () => Promise.resolve([]),
