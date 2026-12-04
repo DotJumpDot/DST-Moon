@@ -154,8 +154,10 @@
 - id: tool-subagent-fork
   disabled: true
 
-- id: tool-subagent-list-agents
-  disabled: true
+# `tool-subagent-list-agents` is not a dsh-base row on 0.2.2-rc.1 (the tool
+# rides inside dsh-tool-subagent-control), so a disable row here only logs
+# `patch: entry "tool-subagent-list-agents" not found` on every boot. The
+# liangshen preset's own list-agents row is disabled in this fork instead.
 
 - id: tool-todo
   disabled: true

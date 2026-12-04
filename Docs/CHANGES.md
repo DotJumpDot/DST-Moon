@@ -12,6 +12,27 @@
 > override), dsh-adapter/compat/sessionLog.ts (session-root comment),
 > scripts/verify-moon-transcript.tsx (renamed from verify-comet-*).
 
+dsh 0.2.2-rc.1 boot repair (2026-12-05). Three stacked faults made `dstm`
+die before the TUI: the profile held pnpm-installed second copies of host
+core packages (dsh-tools / dsh-scope / dsh-invariants / …), so per-agent
+tool scopes collapsed into the global registry and the Team plugin and the
+host subagent-control both registered `send_message`; the liangshen preset
+mounted the host control + list-agents rows beside the Team stack; and a
+stale 0.1.0-rc.6 npx link farm at `~/.dsh/profiles/node_modules` made the
+preset resolve ancient plugins (the incompatible `workflow-worker-thread`
+row denied the whole include). A globally npm-installed
+`@deepseek-harness-tui/dsh-tui@0.19.0` also shadowed every profile's own
+0.20.0 bundle patch during composition. File changes below; the
+environment steps (junction restore, stale-link rename, global-TUI
+uninstall) are recorded in `Docs/HANDOFF.md`.
+
+| File | Why |
+|---|---|
+| `presets/liangshen/agent.cordis.yml` | Fork: the delegation group's host `tool-subagent-control` and `tool-subagent-list-agents` rows are disabled — the Agent Teams bundle owns `send_message` / `list_agents` / `interrupt_agent`, and registering both aborts agent creation with "tool already registered" on the 0.2.2-rc.1 single-instance graph. |
+| `cordis.patch.yml` | Dropped the dead `tool-subagent-list-agents` disable row: 0.2.2-rc.1's dsh-base has no such row (the tool rides in dsh-tool-subagent-control), so it only printed `patch: entry … not found` on every boot. |
+| `../scripts/restore-junctions.mjs` | NEW (repo scripts, not the fork): re-junctions every host-shipped `@deepseek-ai` package into the profile and creates host junctions for the liangshen preset's plugins (`autoInstallPeers=false` never installs them). Run after every install. |
+| `../scripts/install-fork.bat` | Grants the 0.2.2-rc.1 exact-version exemptions (the 0.2.1-rc.2 lines stay) and runs `restore-junctions.mjs` as the last install step. |
+
 Run-50 engine round (2026-11-18, ported from Comet `22f0ee1364`, same
 advice file Advice/advice-2026-11-18-run50.md §4/§8/§9). spawn_teammate
 accepts task_id (board task prepended to the prompt verbatim — kills

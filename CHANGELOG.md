@@ -5,6 +5,28 @@ One line per meaningful change, newest first. Format:
 list under its date line. Entries mirror the commit log; commits
 themselves follow the style in `AGENTS.md`.
 
+- 2026-12-05 — Fix: Moon boots on dsh 0.2.2-rc.1 again (three stacked
+  faults). The launcher died before the TUI with `send_message is already
+  registered`, `workflow-worker-thread is incompatible`, and
+  `liangshen-plugins reaches an incompatible plugin`. (1) The profile held
+  real second copies of host core packages (dsh-tools/dsh-scope/
+  dsh-invariants/…), so per-agent tool scopes collapsed into the global
+  registry and the Team plugin plus host subagent-control both registered
+  `send_message`; scripts/restore-junctions.mjs now junctions every
+  host-shipped @deepseek-ai package (and the liangshen preset's plugins,
+  which autoInstallPeers=false never installs), and install-fork.bat runs
+  it after every install. (2) The liangshen preset mounted host
+  tool-subagent-control + list-agents rows beside the Team stack —
+  disabled in the fork; the Team tool plugin owns those names. (3) A stale
+  0.1.0-rc.6 npx link farm at ~/.dsh/profiles/node_modules made the preset
+  resolve ancient plugins and deny the whole include; its
+  workflow-worker-thread link is renamed out of resolution, and a global
+  @deepseek-harness-tui/dsh-tui@0.19.0 that shadowed every profile's own
+  0.20.0 bundle patch was uninstalled. Also dropped the obsolete
+  tool-subagent-list-agents disable row (no dsh-base row on 0.2.2-rc.1).
+  Verified: dump-config exit 0 with zero stderr; PTY boot renders dsh-tui
+  v0.20.0 + DSH 0.2.2-rc.1 + liangshen with no duplicate/never-started
+  tools; Comet and Star still boot after the global-TUI removal.
 - 2026-11-02 — Fix: splash font pinned to bold. The "twisted/deformed"
   splash glyphs were upstream's date-rotated splash font
   (dsh-tui.splashFont: daily default) — Nov 1-2 land on the stencil

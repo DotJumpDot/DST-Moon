@@ -36,10 +36,15 @@ if not exist "%FORK%\lib\settings.json" (
 
 rem Upstream rc.6 plugins ride in the dsh-tui bundle against the rc.2 host;
 rem the running host pairs them byte-for-byte (same exemptions as Comet's
-rem profile). Grant before adding so a fresh run is unattended.
+rem profile). Grant before adding so a fresh run is unattended. Both host
+rem lines are kept: 0.2.1-rc.2 was the old pairing, 0.2.2-rc.1 is the current
+rem one (the exemptions are exact-version, so each host needs its own grant).
 call dsh plugin --profile %PROFILE% allow-version @deepseek-ai/dsh-code-runtime-worker-thread@0.1.0-rc.6 --dsh-version 0.2.1-rc.2 --accept-risk >nul 2>nul
 call dsh plugin --profile %PROFILE% allow-version @deepseek-ai/dsh-agent-presets@0.1.0-rc.6 --dsh-version 0.2.1-rc.2 --accept-risk >nul 2>nul
 call dsh plugin --profile %PROFILE% allow-version @deepseek-ai/dsh-experimental-tool-agent-team@0.2.1-rc.2-moon.1 --dsh-version 0.2.1-rc.2 --accept-risk >nul 2>nul
+call dsh plugin --profile %PROFILE% allow-version @deepseek-ai/dsh-code-runtime-worker-thread@0.1.0-rc.6 --dsh-version 0.2.2-rc.1 --accept-risk >nul 2>nul
+call dsh plugin --profile %PROFILE% allow-version @deepseek-ai/dsh-agent-presets@0.1.0-rc.6 --dsh-version 0.2.2-rc.1 --accept-risk >nul 2>nul
+call dsh plugin --profile %PROFILE% allow-version @deepseek-ai/dsh-experimental-tool-agent-team@0.2.2-rc.1-moon.1 --dsh-version 0.2.2-rc.1 --accept-risk >nul 2>nul
 
 if not exist "%DIST%" mkdir "%DIST%"
 
@@ -87,5 +92,15 @@ if errorlevel 1 (echo [dstm-install] plugin link failed & exit /b 1)
 echo [dstm-install] copying profile patch layer ...
 if not exist "%PROFILEDIR%" mkdir "%PROFILEDIR%"
 copy /y "%ROOT%\profile\cordis.patch.yml" "%PROFILEDIR%\cordis.patch.yml" >nul
+
+rem pnpm materializes the host packages this profile shares with the running
+rem dsh as second copies. A duplicate dsh-tools/dsh-scope/dsh-invariants makes
+rem per-agent tool scopes collapse into the global registry, so two plugins
+rem registering "send_message"/"read" abort agent creation. Re-junction every
+rem host-shipped @deepseek-ai package (and the liangshen preset's plugins,
+rem which autoInstallPeers=false never installs).
+echo [dstm-install] restoring host single-instance junctions ...
+node "%ROOT%\scripts\restore-junctions.mjs" --profile %PROFILE%
+if errorlevel 1 (echo [dstm-install] junction restore failed & exit /b 1)
 
 echo [dstm-install] done. Launch with: dstm

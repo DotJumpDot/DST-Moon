@@ -3,6 +3,51 @@
 Pick-up-where-we-left-off notes. Update at the end of every session that
 changes state a stranger (or future-you) would trip over.
 
+## dsh 0.2.2-rc.1 boot repair (2026-12-05)
+
+Moon stopped booting after the family moved the host to 0.2.2-rc.1. Three
+faults stacked; all are fixed and re-verified, but the environment steps
+are easy to lose, so keep this list:
+
+1. **Host single-instance junctions are load-bearing.** dsh services are
+   process singletons. pnpm re-materializes the host's packages as second
+   copies into the profile; a duplicate dsh-tools/dsh-scope makes per-agent
+   tool scopes collapse into the global registry, and two plugins
+   registering the same tool name abort agent creation. The profile's
+   `@deepseek-ai/*` packages must be junctions to
+   `<npm root -g>/@deepseek-ai/dsh/node_modules/@deepseek-ai/*` — run
+   `node scripts/restore-junctions.mjs --profile dst-moon` after EVERY
+   `dsh plugin add` / reinstall. The installer now does this itself.
+   Junction set includes the liangshen preset's plugins, which
+   `autoInstallPeers=false` never installs (persona, tool-*, terminal,
+   compaction, workflow-ptc, …).
+2. **liangshen vs the Team stack.** The fork's liangshen preset disables
+   the host `tool-subagent-control` and `tool-subagent-list-agents` rows —
+   the Agent Teams bundle owns `send_message` / `list_agents` /
+   `interrupt_agent`. Do not re-enable them; the Team plugin registers
+   them agent-scoped.
+3. **Stale shared link farm.** `~/.dsh/profiles/node_modules` is a
+   0.1.0-rc.6 npx-cache link farm from Aug 15 that sits on every profile's
+   module-resolution path. It made liangshen resolve ancient plugins; its
+   `dsh-workflow-worker-thread` symlink is renamed to
+   `…worker-thread.stale-link` so the compatibility preflight stops
+   denying the whole preset (the preset's own ptc check now picks the
+   host's workflow-ptc). Do not restore that name.
+4. **No global dsh-TUI.** A global
+   `@deepseek-harness-tui/dsh-tui@0.19.0` was shadowing each profile's own
+   0.20.0 bundle patch during composition (the per-profile patch files were
+   silently ignored). It is uninstalled; each profile now composes with its
+   own fork package. Comet and Star were re-booted after the removal — both
+   still start (their own patch files now print their known cosmetic
+   `patch: entry … not found` lines for rows that moved on 0.2.2-rc.1;
+   harmless).
+
+Verified state: `dsh --profile dst-moon --dump-config` → exit 0, empty
+stderr; PTY boot renders dsh-tui v0.20.0 + DSH 0.2.2-rc.1 + `liangshen` at
+the model row with no duplicate-tool or never-started errors. The launchers
+and desktop shortcut are unchanged (the failure was inside dsh, not the
+batch).
+
 ## Where we are (2026-10-31, pass 2)
 
 - Local-AI pass 2 landed: TTFT/prefill telemetry (Info panel), server-down
