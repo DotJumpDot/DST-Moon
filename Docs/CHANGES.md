@@ -12,6 +12,24 @@
 > override), dsh-adapter/compat/sessionLog.ts (session-root comment),
 > scripts/verify-moon-transcript.tsx (renamed from verify-comet-*).
 
+HTML preview / UI test tool (2026-12-05, Moon-only). The agent could not
+verify rendered HTML; the Qwen4 session fell back to Playwright-via-bash
+and then static HTML parsing. A single small `html_preview` tool now
+drives the installed Chrome/Edge through `playwright-core`, serves the
+file's directory on loopback (modules/fetch/relative assets work), and
+returns a text report (page/console errors, console output, 404s, broken
+images, overflow, dialogs, visible text) plus screenshot paths, with an
+actions array for real UI flows. Deliberately not Playwright MCP: dozens
+of tools and large schemas would dominate a local model's first-hello
+budget.
+
+| File | Why |
+|---|---|
+| `plugins/dst-moon-agent-tools/index.js` | New `html_preview` tool + `renderHtmlPreview`: browser discovery (env `DSH_HTML_PREVIEW_BROWSER`, then Chrome/Edge), loopback static server, page/console/dialog/404/overflow collection, screenshots under `~/.dst-moon/previews`, action runner (click/fill/type/hover/check/uncheck/select/press/drag/scroll/wait/wait_for/wait_idle/screenshot/evaluate/assert). |
+| `plugins/dst-moon-agent-tools/package.json`, `pnpm-lock.yaml` | `playwright-core@1.65.2` dependency (drives the system browser; no browser download). |
+| `plugins/dst-moon-agent-tools/probe-html-preview.mjs` | NEW probe: broken/clean pages, full action set (including hover, drag, scroll, document key, step screenshot, navigation, URL assert), dialog dismiss/accept, failing step. |
+| `plugins/dst-moon-agent-tools/probe-inject-guard.mjs` | Registration expectation 2 → 3 tools (the new tool must pass the same guarded-realm registration). |
+
 Live progress for streaming tool-call arguments (2026-12-05, Moon-only).
 A local model can spend many minutes emitting one `write` call, and the
 call only executes after its JSON arguments are complete — the transcript

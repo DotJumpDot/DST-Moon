@@ -1,14 +1,15 @@
 {
   "name": "@dst-moon/agent-tools",
   "version": "0.1.0",
-  "description": "DST Moon model-facing agent tools: context_status (context usage awareness) and session_compact (agent-initiated compaction at chosen checkpoints).",
+  "description": "DST Moon model-facing agent tools: context_status (context usage awareness), session_compact (agent-initiated compaction) and html_preview (headless-Chrome render report + screenshot for local HTML).",
   "type": "module",
   "main": "index.js",
   "engines": {
     "dsh": "0.2.1-rc.2 || 0.2.1-rc.3 || 0.2.2-rc.1"
   },
   "dependencies": {
-    "@deepseek-ai/dsh-tools": "0.2.2-rc.1"
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.1",
+    "playwright-core": "1.65.2"
   },
   "dsh": {
     "bundle": {

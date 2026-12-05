@@ -5,8 +5,9 @@
  * exactly the semantics of @deepseek-ai/cordis 4.0.5's reflect.ts.
  *
  * The previous plugin builds read `serviceCtx.tokenMeter` /
- * `serviceCtx.compaction` and died on the guard. This probe drives both tool
- * executes through a guarded agent ctx: they must succeed via get().
+ * `serviceCtx.compaction` and died on the guard. This probe drives the
+ * service-backed tool executes through a guarded agent ctx: they must
+ * succeed via get(); registration must expose all three tools.
  */
 import assert from 'node:assert/strict'
 import { apply } from './index.js'
@@ -96,10 +97,11 @@ const agent = {
 }
 created[0]({ agent })
 
-assert.equal(registered.length, 2, 'both tools registered on the agent realm')
+assert.equal(registered.length, 3, 'all three tools registered on the agent realm')
 const status = registered.find(tool => tool.name === 'context_status')
 const compact = registered.find(tool => tool.name === 'session_compact')
-assert.ok(status && compact)
+const preview = registered.find(tool => tool.name === 'html_preview')
+assert.ok(status && compact && preview)
 
 // context_status must resolve the meter through get(), not the guard.
 const statusValue = await status.execute({}, { agent, signal: new AbortController().signal })

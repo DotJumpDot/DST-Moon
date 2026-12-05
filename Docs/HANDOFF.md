@@ -95,6 +95,39 @@ documented live-difference rule for the two fixtures that stream
 tool-call deltas without executing them (live opens the provisional row;
 replay renders only settled calls).
 
+## HTML preview / UI test tool (2026-12-05, Moon only)
+
+The local model could not verify rendered HTML; the Qwen4 session tried
+Playwright through bash, then fell back to static HTML parsing. Moon now
+ships one model-facing tool, `html_preview`, in `@dst-moon/agent-tools`:
+
+- **Render**: local HTML file in the installed Chrome/Edge via
+  `playwright-core` (no browser download). The file's directory is served
+  on a loopback static origin, so ES modules, `fetch` and relative assets
+  behave as they would in production.
+- **Report**: uncaught page errors, console errors/output, 404s and failed
+  requests, broken images, horizontal overflow with the offending elements,
+  dialogs (dismissed by default; `accept_dialogs: true` accepts), title and
+  a visible-text sample. A screenshot lands in `~/.dst-moon/previews/`
+  (override `DSH_HTML_PREVIEW_DIR`; browser override
+  `DSH_HTML_PREVIEW_BROWSER`).
+- **Drive**: an `actions` array runs in order and stops at the first
+  failure — click, fill, type (real keystrokes), hover, check/uncheck,
+  select, press (selector or document-level key), drag, scroll (selector
+  into view, or dx/dy), wait, wait_for, wait_idle, screenshot (step PNG),
+  evaluate (expression or arrow function; JSON result reported) and assert
+  (visible/checked/text/value/count/url).
+- **Why not Playwright MCP**: its dozens of tools and large schemas would
+  dominate a local model's first-hello budget (the whole point of Moon's
+  no-MCP profile). This is one tool (~0.9k schema tokens) with the same
+  useful surface for static pages.
+
+Probes: `node probe-html-preview.mjs` (broken/clean pages, full action set,
+dialogs, failing step) and `node probe-inject-guard.mjs` (registration
+under the guarded agent realm). The plugin is link-installed into the
+`dst-moon` profile, so a Moon restart picks the tool up; the sibling repos
+are untouched.
+
 ## Where we are (2026-10-31, pass 2)
 
 - Local-AI pass 2 landed: TTFT/prefill telemetry (Info panel), server-down

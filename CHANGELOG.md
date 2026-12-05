@@ -5,6 +5,22 @@ One line per meaningful change, newest first. Format:
 list under its date line. Entries mirror the commit log; commits
 themselves follow the style in `AGENTS.md`.
 
+- 2026-12-05 — HTML/UI testing for the local model (user ask: the agent had
+  to guess how a page looks, and the session fell back to static HTML
+  parsing). New Moon-only `html_preview` tool in `@dst-moon/agent-tools`:
+  renders a local HTML file in the installed Chrome/Edge through
+  `playwright-core` (no browser download, no MCP), serves the file's
+  directory over a loopback static server so ES modules, fetch and relative
+  assets behave like production, and reports page errors, console
+  errors/output, 404s, broken images, horizontal overflow, title and visible
+  text plus a screenshot path. One small schema (~0.9k tokens) instead of
+  Playwright MCP's dozens of tools; actions cover
+  click/fill/type/hover/check/uncheck/select/press (document keys too)/
+  drag/scroll (into view or dx/dy)/wait/wait_for/wait_idle/screenshot/
+  evaluate/assert (visible/checked/text/value/count/url), with
+  alert/confirm/prompt handling. New `probe-html-preview.mjs` covers broken
+  pages, the full interaction set, dialogs and a failing step;
+  `probe-inject-guard.mjs` now expects all three tools.
 - 2026-12-05 — Local-model long writes stream progress into the transcript
   (user report: a 1000+ line `write` left Moon blank for minutes). The
   projector opens a provisional tool card on the FIRST `tool-args` stream

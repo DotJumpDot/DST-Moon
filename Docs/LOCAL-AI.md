@@ -126,6 +126,41 @@ Aborted turns/attempts, question/subagent/todo calls and replays never
 leave a phantom card. Gate:
 `node --import tsx/esm scripts/verify-tool-stream-card.ts` (28 checks).
 
+## HTML preview & UI tests (`html_preview`)
+
+The local model can render and drive a local HTML file instead of guessing
+how it looks. One tool — deliberately not Playwright MCP, whose dozens of
+tools and large schemas would dominate the first-hello budget:
+
+- renders in the installed Chrome/Edge through `playwright-core` (no
+  browser download) on a loopback static origin, so ES modules, fetch and
+  relative assets work;
+- reports page errors, console errors/output, 404s, broken images,
+  horizontal overflow, dialogs and visible text, and saves a screenshot
+  under `~/.dst-moon/previews/`;
+- runs an `actions` array before the report/screenshot: click, fill, type,
+  hover, check, uncheck, select, press (document-level when no selector),
+  drag, scroll (into view or dx/dy), wait, wait_for, wait_idle, screenshot,
+  evaluate, assert (visible/checked/text/value/count/url). The first
+  failing step stops the run and keeps the screenshot.
+
+Typical call after writing `index.html`:
+
+```json
+{ "file_path": "C:/path/index.html",
+  "actions": [
+    { "type": "fill", "selector": "#name", "value": "Ada" },
+    { "type": "click", "selector": "#save" },
+    { "type": "assert", "selector": "#status", "text": "Saved Ada" },
+    { "type": "hover", "selector": "#menu" },
+    { "type": "scroll", "dy": 600 },
+    { "type": "evaluate", "script": "({ overflow: document.documentElement.scrollWidth > innerWidth })" }
+  ] }
+```
+
+Probes: `node probe-html-preview.mjs` and `node probe-inject-guard.mjs`
+(run inside `plugins/dst-moon-agent-tools`).
+
 ## State isolation (post-2026-10-31)
 
 DST-Comet moved to `~/.dsh-tui-comet` (pinned by its launchers via
@@ -164,6 +199,12 @@ fix belongs in an argument-repair layer — note the model + quirk here.
 - `node --import tsx/esm scripts/verify-tool-stream-card.ts` — 28 checks:
   the streaming tool-card ledger (creation, throttle, escapes, parallel
   calls, adoption/result, cleanup paths, rendered card, DSH frame path).
+- `node plugins/dst-moon-agent-tools/probe-html-preview.mjs` — 4 probes:
+  broken/clean render, the full action set (fill, click, type, hover,
+  check, select, drag, document key, scroll, step screenshot, navigation,
+  URL assert), dialog dismiss/accept, failing step.
+- `node plugins/dst-moon-agent-tools/probe-inject-guard.mjs` — the three
+  agent tools register through a guarded cordis realm.
 - `node --import tsx/esm scripts/verify-moon-transcript.tsx` — transcript
   regression (33 checks) still green after the projection changes.
 - `python scripts/analyze_session.py` — the live-data audit above.
