@@ -94,17 +94,26 @@
           thinkingFormat: deepseek
         models: !!js "(() => { const ids = (process.env.DSH_LLAMA_MODELS ?? 'Qwen36-35B-ablit').split('|').filter(id => id.length > 0); const ctx = Object.fromEntries((process.env.DSH_LLAMA_CTX ?? '').split('|').filter(s => s.length > 0).map(s => { const i = s.indexOf(':'); return [s.slice(0, i).toLowerCase(), Number(s.slice(i + 1))] })); return ids.map(id => { const w = ctx[id.toLowerCase()]; return { id, name: id, ...(Number.isInteger(w) && w !== undefined && w > 0 ? { contextWindow: w } : {}) } }) })()"
 
-# Compaction, pinned at the engine defaults so the knobs are visible and
-# flip-ready for weak local summarizers: compact when request pressure
-# crosses 80% of the DECLARED window (which follows the loaded alias —
-# ~26k on bonsai-32k, ~210k on the 262k models), keep a 16% verbatim tail.
-# If summaries read lossy, raise retainRatio (more verbatim) or lower
-# thresholdRatio (compact earlier, smaller summaries) — per-alias via
-# modelPolicies if one model needs different behavior.
+# Compaction trigger = floor(min(W × thresholdRatio, W − O − headroomTokens)).
+# NOTE: the ACTIVE PRESET owns compaction (liangshen mounts its own
+# compaction-basic), so this HOST row is disabled by the dsh-tui patch and
+# this config is INERT on Moon today. The live knobs are in
+# vendor/dsh-tui/presets/liangshen/agent.cordis.yml with these same values.
+# The engine's DEFAULT headroom is 65536 — half of a 131k window — which
+# capped every trigger at ~50% (65,536 tokens on a 131k server) no matter
+# what thresholdRatio said, because min() always picked the headroom term.
+# 4096 lets the ratio bind: 85% at every window size (111,411 on 131k,
+# 222,822 on 262k, 27,852 on 32k). O is the routed request's output
+# reservation; the pi-ai route reports none (the route defaultMaxTokens
+# only shapes requests — the adapter does not expose it as model info), so
+# O is 0 here. After condensing, keep a 16% verbatim tail. Lower
+# thresholdRatio if summaries read lossy; 0.9+ compacts later but leaves
+# under 10% of the window for the reply (less on small windows).
 - id: compaction-basic
   config:
-    thresholdRatio: 0.8
+    thresholdRatio: 0.85
     retainRatio: 0.16
+    headroomTokens: 4096
 
 # STRICT FOLDER RULE: writes stay inside the launch workspace. This replaces
 # the dsh-tui bundle's Windows default (danger-full-access + never-ask) with

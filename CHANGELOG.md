@@ -5,6 +5,20 @@ One line per meaningful change, newest first. Format:
 list under its date line. Entries mirror the commit log; commits
 themselves follow the style in `AGENTS.md`.
 
+- 2026-12-08 — Fix: auto-compaction started at ~50% of the context window
+  (user report: on a 131k model it compacted around 60-70k). Two causes:
+  `compaction-basic` triggers at `min(W × thresholdRatio, W − O −
+  headroomTokens)` with an engine default `headroomTokens` of 65,536 —
+  exactly half of 131,072 — so the headroom term always won; and the
+  profile's `thresholdRatio` never applied anyway, because the host row is
+  disabled and the ACTIVE liangshen preset mounts its own compaction-basic
+  with package defaults. The preset's row now sets `thresholdRatio: 0.85`,
+  `headroomTokens: 4096`, `retainRatio: 0.16`, so the ratio binds at 85%
+  of every declared window (111,411 tokens on 131k, 222,822 on 262k,
+  27,852 on 32k) instead of a flat ~50% (`O` is 0 — the pi-ai route does
+  not expose its `defaultMaxTokens` as adapter model info). The installed
+  preset copy was updated in place; new sessions after a Moon restart use
+  it.
 - 2026-12-08 — Fix: Moon detects the Strata Qwen4 bats (user report: the
   new `start-qwen4-35b-a3b-SC117-Strata-q4ple-131k.bat` / `-262k.bat`
   were not picked up). Those bats launch `serve\server.py --engine strata

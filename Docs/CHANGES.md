@@ -12,6 +12,25 @@
 > override), dsh-adapter/compat/sessionLog.ts (session-root comment),
 > scripts/verify-moon-transcript.tsx (renamed from verify-comet-*).
 
+Compaction trigger (2026-12-08). `compaction-basic` triggers at
+`floor(min(W × thresholdRatio, W − O − headroomTokens))`; the engine
+default `headroomTokens` is 65,536, so on a 131k window the headroom term
+(65,536 = 50%) always beat `thresholdRatio: 0.8` and compaction started
+around half the window. Worse, the profile's host-row config was INERT:
+the dsh-tui patch disables that row because the ACTIVE PRESET (liangshen)
+mounts its own `compaction-basic` with package defaults. The preset row
+now carries `thresholdRatio: 0.85`, `retainRatio: 0.16` and
+`headroomTokens: 4096`, so the ratio binds at 85% on every window size
+(111,411 / 222,822 / 27,852 for 131k/262k/32k). `O` is 0 for this route
+(the pi-ai adapter reports no `defaultMaxTokens` unless a model entry
+declares its own).
+
+| File | Why |
+|---|---|
+| `vendor/dsh-tui/presets/liangshen/agent.cordis.yml` | the LIVE compaction knobs: `compaction-basic` gains `thresholdRatio: 0.85`, `retainRatio: 0.16`, `headroomTokens: 4096` — the package default headroom (65,536) capped every trigger at ~50% of a 131k window. Installed bundle copy patched in place too. |
+| `profile/cordis.patch.yml` | values mirrored on the host row, with a comment marking it INERT (the preset owns compaction; the dsh-tui patch disables this row). |
+| `Docs/LOCAL-AI.md` | compaction section rewritten with the real trigger formula, preset ownership and per-window numbers. |
+
 Strata Qwen4 detection (2026-12-08). The new Ai_Model bats
 (`start-qwen4-35b-a3b-SC117-Strata-q4ple-131k.bat` / `-262k.bat`) launch
 `serve\server.py --engine strata --config <json>` — no `--alias`, no `-c` —

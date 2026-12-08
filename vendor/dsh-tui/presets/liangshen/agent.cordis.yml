@@ -300,8 +300,18 @@
     compaction: true
     toolResultPruner: true
   config:
+    # DST Moon: trigger = floor(min(W × thresholdRatio, W − O − headroomTokens)).
+    # The package default headroom (65536) is half of a 131k window, so it
+    # always won the min() and compacted at ~50% regardless of the ratio;
+    # 4096 lets 0.85 bind — 111,411 / 222,822 / 27,852 tokens on 131k /
+    # 262k / 32k windows. O is 0 for the pi-ai route (no adapter-declared
+    # defaultMaxTokens); retainRatio 0.16 keeps the newest 16% verbatim.
     - id: compaction-basic
       name: '@deepseek-ai/dsh-compaction-basic'
+      config:
+        thresholdRatio: 0.85
+        retainRatio: 0.16
+        headroomTokens: 4096
 
     - id: command-compact
       name: '@deepseek-ai/dsh-command-compact'

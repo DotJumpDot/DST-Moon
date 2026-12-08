@@ -97,13 +97,29 @@ Findings on the three pre-liangshen Qwen sessions (2026-10-30/31):
 
 ## Compaction & sampling
 
-`compaction-basic` is pinned in the profile at the engine defaults —
-compact at 80% of the DECLARED window, keep a 16% verbatim tail — so the
-knobs are visible and flip-ready: raise `retainRatio` (more verbatim) or
-lower `thresholdRatio` (earlier, smaller summaries) if a local model's
-compaction summaries read lossy; `modelPolicies` can tune one alias
-differently. With per-alias windows declared, bonsai now compacts at ~26k
-and the big models at ~210k.
+`compaction-basic` triggers at `floor(min(W × thresholdRatio, W − O −
+headroomTokens))`. Two things made Moon compact at ~50% of a 131k window:
+the engine's default `headroomTokens` is **65,536** — exactly half of
+131,072 — so the min() always picked the headroom term; and the profile's
+`thresholdRatio` never applied because the dsh-tui patch DISABLES the host
+`compaction-basic` row (the active preset mounts its own copy with package
+defaults). The LIVE knobs therefore sit in
+`vendor/dsh-tui/presets/liangshen/agent.cordis.yml`: Moon's fork sets
+`thresholdRatio: 0.85`, `retainRatio: 0.16`, `headroomTokens: 4096` on the
+preset's row. The profile mirrors those values with a comment marking its
+host row inert. With `headroomTokens: 4096` the ratio binds, so compaction
+starts at 85% of whatever window is declared — 111,411 tokens on 131k,
+222,822 on 262k, 27,852 on Bonsai/32k. `O` is the routed request's output
+reservation; the pi-ai route reports none (the route `defaultMaxTokens`
+shapes requests but is not exposed as adapter model info), so `O = 0`.
+
+`retainRatio: 0.16` keeps the newest 16% of the window verbatim after a
+condense (the summary replaces the rest). Tune per model with
+`modelPolicies` if one alias needs different behavior; raising
+`thresholdRatio` to 0.9 compacts later but leaves under 10% of the window
+for the reply (13,107 tokens on 131k) — with xhigh thinking, 0.85 is the
+safer ceiling. A 32k window at 85% has only ~4.9k tokens left for the
+reply, so small-context aliases are inherently tight.
 
 Sampling (temperature/top-p) is NOT profile-exposable today: dsh-llm's
 `LlmCallControls.temperature` exists call-level, but no config surface
