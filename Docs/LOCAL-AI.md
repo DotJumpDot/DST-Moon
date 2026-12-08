@@ -40,14 +40,30 @@ dispatch, and it stays correct on replay.
 
 ## Per-alias context windows
 
-The launchers parse every `C:\Code\Ai_Model\start-*.bat` for `--alias X`
-and `-c N` and export `DSH_LLAMA_CTX` (`alias:ctx` pipe pairs); the profile
+`DSH_LLAMA_CTX` (`alias:ctx` pipe pairs) is filled by the launchers in two
+steps. First from the LIVE server: `/v1/models` on the Strata servers
+reports the real window (`max_model_len` / `context_length` /
+`meta.n_ctx`), which is the only authority that can tell the 131k and 262k
+Strata bats apart — they launch different `--config` JSONs but serve the
+SAME model id (`qwen4-35b-a3b-gsq-rco-iq3_xxs`). Then from the rig's
+`C:\Code\Ai_Model\start-*.bat` files for whatever the live payload did not
+report: `--alias X` + `-c`/`--ctx-size`, or a Strata `--config` JSON
+(`model_name` + `args --max-context`), with banner echo/rem lines skipped
+(Bonsai's "raise -c to 65536" note is text, not the launch). The profile
 attaches `contextWindow` per catalog entry, so the context bar, pressure
 warnings and compaction trigger all follow the loaded model — Bonsai-27B
-declares 32768, the 262k models declare 262144. The route-level
-`defaultContextWindow: 131072` only applies when no bat is known (server
-down at launch, bats unreadable) — deliberate: quality on these finetunes
-rots past ~80-150k regardless of what the KV holds.
+declares 32768, the Strata/262k models 262144 (or 131072 when the 131k
+config is loaded). The route-level `defaultContextWindow: 131072` only
+applies when no window is known (server down at launch, bats unreadable) —
+deliberate: quality on these finetunes rots past ~80-150k regardless of
+what the KV holds.
+
+Roster (2026-12-08): `start-qwen4-35b-a3b-SC117-Strata-q4ple-131k.bat` /
+`-262k.bat` / `-32k.bat` (Strata q4_lite engine, `--config
+strata-qwen4-sc117-*.json`, port 8080), `start-bonsai2.5-27b-uncen-32k.bat`
+(llama.cpp, `--alias Bonsai-2.5-27B-uncen -c 32768`),
+`start-occamy35b-ablit-APEXMiniPlus-262k.bat` (llama.cpp,
+`--alias Occamy-35B -c 262144`).
 
 Cross-session cache is real on this rig: the 2026-10-31 01:33 session's
 FIRST request served 9,463 of 12,402 prompt tokens from leftover KV cache

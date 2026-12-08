@@ -5,6 +5,20 @@ One line per meaningful change, newest first. Format:
 list under its date line. Entries mirror the commit log; commits
 themselves follow the style in `AGENTS.md`.
 
+- 2026-12-08 — Fix: Moon detects the Strata Qwen4 bats (user report: the
+  new `start-qwen4-35b-a3b-SC117-Strata-q4ple-131k.bat` / `-262k.bat`
+  were not picked up). Those bats launch `serve\server.py --engine strata
+  --config <json>` — no `--alias`, no `-c` — so the old launcher parser
+  found nothing and the catalog fell back to the 131072 default (the 262k
+  server would have shown half its window). The launchers now read each
+  model's window from the LIVE `/v1/models` payload first
+  (`max_model_len`/`context_length`/`meta.n_ctx` — the two Strata bats
+  serve the SAME model id, so only the live payload can tell 131072 from
+  262144 apart), then fall back to the bat scan, which now also skips
+  banner echo/rem lines (Bonsai's "raise -c to 65536" note broke the old
+  scan — only Occamy was ever detected) and reads a Strata `--config`
+  JSON (`model_name` + `args --max-context`). One node probe emits both
+  env vars; installed `%APPDATA%\npm\dstm.cmd` synced.
 - 2026-12-05 — HTML/UI testing for the local model (user ask: the agent had
   to guess how a page looks, and the session fell back to static HTML
   parsing). New Moon-only `html_preview` tool in `@dst-moon/agent-tools`:

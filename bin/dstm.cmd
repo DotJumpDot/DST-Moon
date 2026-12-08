@@ -15,17 +15,18 @@ rem Fork-isolation pin (same convention as the comet fork's launchers): the
 rem TUI also reads DSH_TUI_STATE_DIR, so even if a rebase restores the
 rem upstream ~/.dsh-tui default the state dir stays Moon-owned.
 if not defined DSH_TUI_STATE_DIR set "DSH_TUI_STATE_DIR=%USERPROFILE%\.dst-moon"
-rem Ask the local server which aliases it is serving (node is guaranteed:
-rem dsh needs it) and pass them pipe-separated; the profile materializes the
-rem llama-local model list from this. Empty (server down) -> fallback alias.
+rem Ask the local server which aliases it is serving (DSH_LLAMA_MODELS) and,
+rem when it reports one, each model's real window (DSH_LLAMA_CTX) — the
+rem Strata servers expose max_model_len/context_length, and both the 131k
+rem and 262k bats serve the SAME model id, so only the live payload can tell
+rem them apart. Then fill gaps from the rig's launchers: --alias + -c /
+rem --ctx-size, or a Strata --config JSON (model_name + args --max-context).
+rem Banner echo/rem lines are skipped (Bonsai's "raise -c to 65536" note is
+rem not the launch). Empty (server down) -> profile fallback alias/window.
+rem DSH_LLAMA_BATS_DIR overrides the rig default; missing dir -> no fallback.
 set "DSH_LLAMA_MODELS="
-for /f "usebackq delims=" %%i in (`node -e "const t=setTimeout(()=>process.exit(0),1500);fetch('http://127.0.0.1:8080/v1/models').then(r=>r.json()).then(j=>{clearTimeout(t);process.stdout.write((j.data||[]).map(m=>m.id).filter(Boolean).join('|'));process.exit(0)}).catch(()=>{clearTimeout(t);process.exit(0)})" 2^>nul`) do set "DSH_LLAMA_MODELS=%%i"
-rem Per-alias context windows from the rig's start-*.bat launchers
-rem (--alias X + -c N): alias:ctx pipe pairs -> DSH_LLAMA_CTX, so the
-rem declared window follows the loaded model (bonsai 32k vs 262k others).
-rem DSH_LLAMA_BATS_DIR overrides the rig default; missing dir -> empty.
 set "DSH_LLAMA_CTX="
-for /f "usebackq delims=" %%i in (`node -e "const fs=require('node:fs'),p=require('node:path');const d=process.env.DSH_LLAMA_BATS_DIR||'C:/Code/Ai_Model';const out=[];try{for(const f of fs.readdirSync(d)){if(!/^start-.*\.bat$/i.test(f))continue;const tk=fs.readFileSync(p.join(d,f),'latin1').replace(/\r|\n/g,' ').split(/\s+/);const ai=tk.indexOf('--alias');let ci=tk.indexOf('--ctx-size');if(ci<0)ci=tk.indexOf('-c');const a=ai>=0?tk[ai+1]:undefined;const s=ci>=0?tk[ci+1]:undefined;if(a&&s&&/^\d+$/.test(s))out.push(a+':'+s)}}catch(e){}process.stdout.write(out.join('|'))" 2^>nul`) do set "DSH_LLAMA_CTX=%%i"
+for /f "usebackq tokens=1,* delims==" %%i in (`node -e "const fs=require('node:fs'),p=require('node:path');const pairs=[];const seen=new Set();const add=(id,ctx)=>{const n=Number(ctx);if(!id||!Number.isInteger(n)||n<=0)return;const key=String(id).toLowerCase();if(seen.has(key))return;seen.add(key);pairs.push(String(id)+':'+n)};const unquote=s=>{if(s===undefined)return undefined;const q=String.fromCharCode(34);return s.charAt(0)===q&&s.charAt(s.length-1)===q?s.slice(1,-1):s};const scanBats=()=>{const dir=process.env.DSH_LLAMA_BATS_DIR||'C:/Code/Ai_Model';try{for(const f of fs.readdirSync(dir)){if(!/^start-.*\.bat$/i.test(f))continue;let raw;try{raw=fs.readFileSync(p.join(dir,f),'latin1')}catch(e){continue}const tk=raw.split(/\r?\n/).filter(line=>!/^\s*(?:@?echo|rem|title)\b/i.test(line)).join(' ').split(/\s+/).filter(Boolean);let id;let ctx;const ai=tk.indexOf('--alias');if(ai>=0)id=unquote(tk[ai+1]);let ci=tk.indexOf('--ctx-size');if(ci<0)ci=tk.indexOf('--max-context');if(ci<0)ci=tk.indexOf('-c');if(ci>=0)ctx=unquote(tk[ci+1]);if(ctx===undefined||!/^\d+$/.test(ctx))ctx=undefined;const fi=tk.findIndex(t=>t==='--config'||t.indexOf('--config=')===0);if(fi>=0){const path=tk[fi]==='--config'?unquote(tk[fi+1]):unquote(tk[fi].slice(9));if(path){try{const cfg=JSON.parse(fs.readFileSync(path,'utf8'));const args=Array.isArray(cfg.args)?cfg.args:[];const mi=args.indexOf('--max-context');const cc=mi>=0?args[mi+1]:(cfg.max_context??cfg.ctx??cfg.n_ctx);id=id||cfg.model_name||cfg.alias;if(ctx===undefined)ctx=cc}catch(e){}}}if(id!==undefined&&ctx!==undefined&&/^\d+$/.test(String(ctx)))add(id,ctx)}}catch(e){}};const print=models=>{const text='DSH_LLAMA_MODELS='+models.join('|')+'\nDSH_LLAMA_CTX='+pairs.join('|')+'\n';process.stdout.write(text,()=>process.exit(0))};const timer=setTimeout(()=>{scanBats();print([])},1500);fetch('http://127.0.0.1:8080/v1/models').then(r=>r.json()).then(j=>{clearTimeout(timer);const data=Array.isArray(j.data)?j.data:[];for(const m of data){if(!m||typeof m.id!=='string')continue;const window=[m.max_model_len,m.context_length,m.max_context_length,m.meta&&m.meta.n_ctx,m.limit&&m.limit.context].find(v=>Number.isInteger(v)&&v>0);if(window!==undefined)add(m.id,window)}scanBats();print(data.map(m=>m&&m.id).filter(Boolean))}).catch(()=>{clearTimeout(timer);scanBats();print([])})" 2^>nul`) do set "%%i=%%j"
 set "WORKSPACE=%DSH_TUI_WORKSPACE%"
 if "%WORKSPACE%"=="" set "WORKSPACE=%CD%"
 cd /d "%WORKSPACE%"

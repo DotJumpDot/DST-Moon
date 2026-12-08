@@ -12,6 +12,25 @@
 > override), dsh-adapter/compat/sessionLog.ts (session-root comment),
 > scripts/verify-moon-transcript.tsx (renamed from verify-comet-*).
 
+Strata Qwen4 detection (2026-12-08). The new Ai_Model bats
+(`start-qwen4-35b-a3b-SC117-Strata-q4ple-131k.bat` / `-262k.bat`) launch
+`serve\server.py --engine strata --config <json>` — no `--alias`, no `-c` —
+so the launcher's old parser found nothing for them and the catalog fell
+back to the 131072 default (the 262k server would report half its window).
+The launchers now take each model's window from the LIVE `/v1/models`
+payload first (`max_model_len`/`context_length`/`meta.n_ctx`; the two
+Strata bats serve the SAME model id, so only the live payload can tell
+131072 from 262144 apart), then fall back to bat parsing which now also
+skips banner echo/rem lines (Bonsai's "raise -c to 65536" note broke the
+old scan) and reads a Strata `--config` JSON (`model_name` + args
+`--max-context`).
+
+| File | Why |
+|---|---|
+| `bin/dstm` + `bin/dstm.cmd` | one node probe emits `DSH_LLAMA_MODELS` + `DSH_LLAMA_CTX`: live window first (Strata `/v1/models`), bat fallback (`--alias`+`-c`/`--ctx-size`/`--max-context`, or `--config` JSON `model_name` + `args --max-context`), echo/rem/title lines skipped; duplicates deduped by id (live wins). |
+| `profile/cordis.patch.yml` | comment-only: the per-alias `contextWindow` note documents the live-payload-first order and the Strata `--config` shape. |
+| `Docs/LOCAL-AI.md` | per-alias window section rewritten (live `/v1/models` first, bat/config fallback, shared-id note) + roster refreshed. |
+
 HTML preview / UI test tool (2026-12-05, Moon-only). The agent could not
 verify rendered HTML; the Qwen4 session fell back to Playwright-via-bash
 and then static HTML parsing. A single small `html_preview` tool now
